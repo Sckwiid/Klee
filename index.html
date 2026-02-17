@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Klee | Checklist Partageable</title>
+    <meta name="description" content="Checklist partageable avec URL unique" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="shortcut icon" href="/favicon.png" />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "media",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Space Grotesk", "ui-sans-serif", "sans-serif"],
+            },
+            boxShadow: {
+              soft: "0 10px 40px rgba(0, 0, 0, 0.08)",
+            },
+          },
+        },
+      };
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+
+      body {
+        min-height: 100dvh;
+      }
+
+      .grid-bg {
+        background-image: linear-gradient(to right, rgba(100, 116, 139, 0.08) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(100, 116, 139, 0.08) 1px, transparent 1px),
+          radial-gradient(circle at 20% 0%, rgba(14, 165, 233, 0.12), transparent 40%),
+          radial-gradient(circle at 80% 100%, rgba(16, 185, 129, 0.12), transparent 35%);
+        background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%;
+      }
+
+      .task-enter {
+        animation: enter 180ms ease-out;
+      }
+
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+    </style>
+  </head>
+
+  <body class="grid-bg bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+    <main class="mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-stretch justify-center px-4 py-8">
+      <div class="mb-4 flex items-center justify-between px-1">
+        <div class="inline-flex items-center gap-2">
+          <span class="h-2.5 w-2.5 rounded-full bg-sky-500 shadow-[0_0_18px_rgba(14,165,233,0.8)]"></span>
+          <span class="bg-gradient-to-r from-sky-500 via-cyan-400 to-emerald-400 bg-clip-text text-2xl font-bold tracking-tight text-transparent md:text-3xl">Klee</span>
+        </div>
+        <span class="rounded-full border border-slate-300/70 bg-white/70 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300">Shareable Checklist</span>
+      </div>
+      <section
+        class="w-full rounded-3xl border border-slate-200/70 bg-white/85 p-5 shadow-soft backdrop-blur md:p-8 dark:border-slate-700/70 dark:bg-slate-900/85"
+      >
+        <header class="mb-6">
+          <p class="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600 dark:text-sky-400">Checklist Partageable</p>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight">Vos tâches, en un seul lien</h1>
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            ID de partage : <span id="list-id" class="font-mono text-xs"></span>
+          </p>
+          <div class="mt-2 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span id="sync-dot" class="h-2.5 w-2.5 rounded-full bg-slate-400"></span>
+            <span id="sync-status">Prêt</span>
+          </div>
+        </header>
+
+        <div class="mb-4 flex gap-2">
+          <input
+            id="task-input"
+            type="text"
+            placeholder="Ajouter une tâche..."
+            class="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base outline-none ring-0 transition placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:placeholder:text-slate-500"
+            maxlength="140"
+          />
+          <button
+            id="add-btn"
+            type="button"
+            class="h-12 shrink-0 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-500 active:scale-[0.98]"
+          >
+            Ajouter
+          </button>
+        </div>
+
+        <button
+          id="share-btn"
+          type="button"
+          class="mb-5 w-full rounded-xl border border-emerald-300 bg-emerald-100 px-4 py-3 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-200 active:scale-[0.99] dark:border-emerald-500/60 dark:bg-emerald-500/20 dark:text-emerald-200 dark:hover:bg-emerald-500/30"
+        >
+          Copier le lien de partage
+        </button>
+        <input
+          id="share-url"
+          type="text"
+          readonly
+          class="mb-4 h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs text-slate-600 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+        />
+
+        <p id="feedback" class="mb-3 min-h-5 text-xs text-slate-500 dark:text-slate-400"></p>
+
+        <ul id="task-list" class="space-y-2"></ul>
+
+        <footer class="mt-5 text-xs text-slate-500 dark:text-slate-400">
+          <span id="stats">0 tâche</span>
+        </footer>
+      </section>
+    </main>
+
+    <script>
+      const PARAM_NAME = "list";
+
+      const inputEl = document.getElementById("task-input");
+      const addBtnEl = document.getElementById("add-btn");
+      const shareBtnEl = document.getElementById("share-btn");
+      const listEl = document.getElementById("task-list");
+      const feedbackEl = document.getElementById("feedback");
+      const listIdEl = document.getElementById("list-id");
+      const statsEl = document.getElementById("stats");
+      const shareUrlEl = document.getElementById("share-url");
+      const syncStatusEl = document.getElementById("sync-status");
+      const syncDotEl = document.getElementById("sync-dot");
+
+      let supabaseClient = null;
+
+      let listId = getOrCreateListId();
+      let tasks = [];
+      let realtimeChannel = null;
+      let isSaving = false;
+      let hasPendingSave = false;
+      let hasShownRealtimeWarning = false;
+
+      listIdEl.textContent = listId;
+      shareUrlEl.value = getShareUrl();
+      render();
+
+      addBtnEl.addEventListener("click", addTaskFromInput);
+      inputEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") addTaskFromInput();
+      });
+      shareBtnEl.addEventListener("click", copyShareLink);
+      shareUrlEl.addEventListener("click", () => shareUrlEl.select());
+
+      void initApp();
+
+      async function initApp() {
+        setSyncState("loading", "Initialisation...");
+        const config = await loadSupabaseConfig();
+        if (!config) {
+          setSyncState("error", "Config Supabase manquante");
+          setFeedback("Configuration serveur introuvable. Vérifiez /api/config et les variables Vercel.", { sticky: true });
+          return;
+        }
+
+        const { createClient } = supabase;
+        supabaseClient = createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY);
+        await bootstrapChecklist();
+      }
+
+      async function loadSupabaseConfig() {
+        try {
+          const response = await fetch("/api/config", { cache: "no-store" });
+          if (!response.ok) {
+            throw new Error(`config_http_${response.status}`);
+          }
+
+          const config = await response.json();
+          if (
+            !config ||
+            typeof config.SUPABASE_URL !== "string" ||
+            typeof config.SUPABASE_ANON_KEY !== "string" ||
+            config.SUPABASE_URL.length === 0 ||
+            config.SUPABASE_ANON_KEY.length === 0
+          ) {
+            throw new Error("config_invalid");
+          }
+
+          return config;
+        } catch (error) {
+          console.error(error);
+          return null;
+        }
+      }
+
+      function getOrCreateListId() {
+        const url = new URL(window.location.href);
+        let id = url.searchParams.get(PARAM_NAME);
+
+        if (!id) {
+          id = crypto.randomUUID();
+          url.searchParams.set(PARAM_NAME, id);
+          history.replaceState({}, "", url.toString());
+        }
+
+        if (!isValidUUID(id)) {
+          id = crypto.randomUUID();
+          url.searchParams.set(PARAM_NAME, id);
+          history.replaceState({}, "", url.toString());
+        }
+
+        return id;
+      }
+
+      function isValidUUID(value) {
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+      }
+
+      function sanitizeTasks(rawTasks) {
+        if (!Array.isArray(rawTasks)) return [];
+
+        return rawTasks
+          .filter((task) => task && typeof task.text === "string")
+          .map((task) => ({
+            id: typeof task.id === "string" ? task.id : crypto.randomUUID(),
+            text: task.text.trim(),
+            done: Boolean(task.done),
+            createdAt: typeof task.createdAt === "number" ? task.createdAt : Date.now(),
+          }))
+          .filter((task) => task.text.length > 0);
+      }
+
+      function serializeTasks(rawTasks) {
+        return sanitizeTasks(rawTasks).map((task) => ({
+          id: task.id,
+          text: task.text,
+          done: task.done,
+          createdAt: task.createdAt,
+        }));
+      }
+
+      async function bootstrapChecklist() {
+        if (!supabaseClient) {
+          setSyncState("error", "Config Supabase manquante");
+          return;
+        }
+
+        setSyncState("loading", "Chargement...");
+        const { data, error } = await supabaseClient
+          .from("checklists")
+          .select("id, tasks")
+          .eq("id", listId)
+          .maybeSingle();
+
+        if (error) {
+          handleSyncError("Impossible de charger la checklist.", error);
+          return;
+        }
+
+        if (!data) {
+          const { error: insertError } = await supabaseClient.from("checklists").insert({ id: listId, tasks: [] });
+          if (insertError) {
+            handleSyncError("Impossible de créer la checklist.", insertError);
+            return;
+          }
+          tasks = [];
+        } else {
+          tasks = sanitizeTasks(data.tasks);
+        }
+
+        render();
+        subscribeToRealtime();
+        setSyncState("ok", "Synchronisé");
+      }
+
+      function subscribeToRealtime() {
+        if (!supabaseClient) return;
+
+        realtimeChannel = supabaseClient
+          .channel(`checklist-${listId}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "checklists", filter: `id=eq.${listId}` },
+            (payload) => {
+              tasks = sanitizeTasks(payload.new?.tasks);
+              render();
+              setSyncState("ok", "Mise à jour temps réel");
+            }
+          )
+          .subscribe((status) => {
+            if (status === "CHANNEL_ERROR") {
+              setSyncState("warning", "Temps réel indisponible");
+              if (!hasShownRealtimeWarning) {
+                hasShownRealtimeWarning = true;
+                setFeedback("Le mode temps réel est indisponible, mais la sauvegarde reste active.", { sticky: true });
+              }
+            }
+          });
+      }
+
+      async function persist() {
+        if (!supabaseClient) return;
+
+        hasPendingSave = true;
+        if (isSaving) return;
+
+        isSaving = true;
+        while (hasPendingSave) {
+          hasPendingSave = false;
+          const payload = serializeTasks(tasks);
+
+          setSyncState("loading", "Synchronisation...");
+          const { error } = await supabaseClient
+            .from("checklists")
+            .upsert({ id: listId, tasks: payload }, { onConflict: "id" });
+
+          if (error) {
+            handleSyncError("Erreur de synchronisation avec la base de données.", error);
+            break;
+          }
+
+          setSyncState("ok", "Synchronisé");
+        }
+        isSaving = false;
+      }
+
+      function addTaskFromInput() {
+        const text = inputEl.value.trim();
+        if (!text) return;
+
+        tasks.unshift({
+          id: crypto.randomUUID(),
+          text,
+          done: false,
+          createdAt: Date.now(),
+        });
+
+        inputEl.value = "";
+        render();
+        void persist();
+      }
+
+      function toggleTask(taskId) {
+        tasks = tasks.map((task) => {
+          if (task.id !== taskId) return task;
+          return { ...task, done: !task.done };
+        });
+
+        render();
+        void persist();
+      }
+
+      function deleteTask(taskId) {
+        tasks = tasks.filter((task) => task.id !== taskId);
+        render();
+        void persist();
+      }
+
+      function render() {
+        listEl.innerHTML = "";
+
+        tasks.forEach((task) => {
+          const li = document.createElement("li");
+          li.className =
+            "task-enter flex items-center gap-3 rounded-xl border border-slate-200 bg-white/95 px-3 py-3 dark:border-slate-700 dark:bg-slate-800/95";
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = Boolean(task.done);
+          checkbox.className = "h-5 w-5 accent-sky-600";
+          checkbox.addEventListener("change", () => toggleTask(task.id));
+
+          const text = document.createElement("p");
+          text.textContent = task.text;
+          text.className =
+            "flex-1 text-sm leading-6 " +
+            (task.done
+              ? "text-slate-400 line-through decoration-2 dark:text-slate-500"
+              : "text-slate-800 dark:text-slate-100");
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.textContent = "Supprimer";
+          delBtn.className =
+            "rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-300 hover:text-rose-600 dark:border-slate-600 dark:text-slate-300 dark:hover:border-rose-400 dark:hover:text-rose-300";
+          delBtn.addEventListener("click", () => deleteTask(task.id));
+
+          li.append(checkbox, text, delBtn);
+          listEl.appendChild(li);
+        });
+
+        if (tasks.length === 0) {
+          const empty = document.createElement("li");
+          empty.className =
+            "rounded-xl border border-dashed border-slate-300 px-4 py-7 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400";
+          empty.textContent = "Aucune tâche pour le moment.";
+          listEl.appendChild(empty);
+        }
+
+        const doneCount = tasks.filter((task) => task.done).length;
+        statsEl.textContent = `${tasks.length} tâche${tasks.length > 1 ? "s" : ""} • ${doneCount} faite${doneCount > 1 ? "s" : ""}`;
+      }
+
+      async function copyShareLink() {
+        const shareUrl = getShareUrl();
+
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(shareUrl);
+            setFeedback("Lien copié dans le presse-papiers.");
+            return;
+          }
+
+          if (copyWithExecCommand(shareUrl)) {
+            setFeedback("Lien copié dans le presse-papiers.");
+            return;
+          }
+
+          throw new Error("clipboard_unavailable");
+        } catch {
+          shareUrlEl.value = shareUrl;
+          shareUrlEl.focus();
+          shareUrlEl.select();
+          setFeedback("Copie auto impossible. Le lien est sélectionné: Ctrl/Cmd + C.", { sticky: true });
+        }
+      }
+
+      function getShareUrl() {
+        const url = new URL(window.location.href);
+        url.searchParams.set(PARAM_NAME, listId);
+        return url.toString();
+      }
+
+      function copyWithExecCommand(value) {
+        const temp = document.createElement("textarea");
+        temp.value = value;
+        temp.setAttribute("readonly", "");
+        temp.style.position = "absolute";
+        temp.style.left = "-9999px";
+        document.body.appendChild(temp);
+        temp.select();
+
+        let copied = false;
+        try {
+          copied = document.execCommand("copy");
+        } catch {
+          copied = false;
+        }
+
+        document.body.removeChild(temp);
+        return copied;
+      }
+
+      function setSyncState(state, message) {
+        syncStatusEl.textContent = message;
+        syncDotEl.className = "h-2.5 w-2.5 rounded-full";
+
+        if (state === "loading") {
+          syncDotEl.classList.add("bg-amber-500", "animate-pulse");
+          return;
+        }
+
+        if (state === "ok") {
+          syncDotEl.classList.add("bg-emerald-500");
+          return;
+        }
+
+        if (state === "warning") {
+          syncDotEl.classList.add("bg-amber-500");
+          return;
+        }
+
+        syncDotEl.classList.add("bg-rose-500");
+      }
+
+      function handleSyncError(message, error) {
+        console.error(error);
+        setSyncState("error", "Erreur de synchro");
+        let hint = "";
+        if (error?.message?.toLowerCase().includes("row-level security")) {
+          hint = " Vérifiez vos policies RLS (SELECT/INSERT/UPDATE) sur la table checklists.";
+        }
+        setFeedback(`${message} ${error?.message ? `(${error.message})` : ""}${hint}`, { sticky: true });
+      }
+
+      function setFeedback(message, options = {}) {
+        feedbackEl.textContent = message;
+        clearTimeout(setFeedback.timer);
+        if (options.sticky) return;
+        setFeedback.timer = setTimeout(() => {
+          feedbackEl.textContent = "";
+        }, 3200);
+      }
+
+      window.addEventListener("beforeunload", () => {
+        if (supabaseClient && realtimeChannel) {
+          supabaseClient.removeChannel(realtimeChannel);
+        }
+      });
+    </script>
+  </body>
+</html>
